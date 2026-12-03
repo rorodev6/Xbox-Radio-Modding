@@ -38,3 +38,20 @@ Use a synthetic archive or a temporary user-supplied local copy for functional v
 ## Known unfinished work
 
 Localized station, artist and track text is not patched. A screenshot showing the original title is expected. Full Flash FM coverage has not been achieved. Future contributors should trace missing tracks, identify their metadata and add narrowly validated support.
+
+
+## Exact archive targets and PNG workflow
+
+Interpret GAME_COPY as the selected extracted Xbox game folder containing game_scarlett_master.exe.
+
+- Music input is a user-supplied audio file. Prepare interleaved Opus banks with tools/prepare_radio.py and install its audio.rpf to GAME_COPY/audio.rpf.
+- Logo input is a user-supplied PNG. Convert it to a 256×256 BC1 DDS with Pillow, tile it with tools/tile_logo.rs and the matching external SixNG gfx10.rs, then use tools/prepare_logo.py to produce a new ttdb_ui.ttpf.
+- Install that generated store to GAME_COPY/data/ttdb/ui/ttdb_ui.ttpf. Do not copy the PNG or DDS into the game and claim installation.
+- Flash FM's measured logo hash is 3deba55f48dff63c. Radio La Ola's is 126e65a7c5022869. Verify by export and visual inspection before writing. Both measured slots use one mip and S4K BC1_UNORM.
+- Retain the output from the first station when preparing the next station. Apply additional logos to the current modified UI store to preserve earlier artwork.
+- Station names, artists and track titles live in localized text tables in GAME_COPY/data.rpf. The toolkit has no validated general-purpose text writer. Report the original displayed titles as an outstanding limitation.
+- Preserve the first backups at GAME_COPY/audio.rpf.before-radio.bak and GAME_COPY/data/ttdb/ui/ttdb_ui.ttpf.before-radio.bak.
+- Launch the executable from GAME_COPY using the user's chosen compatible runtime. Do not overwrite any runtime executable or modify fork source to install these archives.
+- Record the chosen station, actual target paths, logo hash and bank manifest. In the final report distinguish on-disk verification, round-trip decode and in-game validation.
+
+The complete step-by-step commands are in docs/INSTALL.md.
