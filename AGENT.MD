@@ -1,0 +1,40 @@
+# Agent instructions
+
+## Scope
+
+Build and maintain a radio archive modification toolkit. Outputs must work through the runtime's existing game-path selection. Do not require patches to the runtime or fork executable.
+
+## Required workflow
+
+- Read README.md and docs/FORMAT.md before editing.
+- Work from a user-supplied extracted build. Keep the original read-only.
+- Use ordinary game copies. Never write through hard links, junctions or symlinks.
+- Prepare all banks and validate them before installing an archive.
+- Verify backup and output hashes. Preserve the first backup.
+- Change one component at a time: audio, logo, or text.
+- Use indexes from the exact build. Reject unknown layouts.
+- Keep checks enabled; run Python without -O.
+- Respect existing game saves and graphics settings.
+- Verify the launcher uses the modified game path.
+- Distinguish archive validation, successful decoding and actual playback.
+- Report unresolved tracks explicitly. Named-bank coverage is incomplete.
+- Re-export a prepared logo and inspect it before installing.
+- Test station changes and a fresh launch. Do not call a mod complete from the title screen.
+- Keep attribution and compatible license notices for copied research code.
+
+## Publication
+
+Commit only tools, documentation and tests with synthetic data. Never include a game executable, archive, texture, save, music file, artwork, proprietary SDK, token, personal path or streaming trace.
+
+## Checks
+
+python -m py_compile tools/prepare_radio.py tools/opus_bank.py tools/prepare_logo.py tools/install.py
+python tools/prepare_radio.py --help
+python tools/prepare_logo.py --help
+python tools/install.py --help
+
+Use a synthetic archive or a temporary user-supplied local copy for functional validation. Do not download songs for tests. Keep test outputs outside the repository.
+
+## Known unfinished work
+
+Localized station, artist and track text is not patched. A screenshot showing the original title is expected. Full Flash FM coverage has not been achieved. Future contributors should trace missing tracks, identify their metadata and add narrowly validated support.
