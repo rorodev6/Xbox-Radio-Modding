@@ -14,7 +14,7 @@ The reference encoder was adapted from the local Roro prototype, following SixNG
 
 The logo lives in a separate RDS5 texture store, data/ttdb/ui/ttdb_ui.ttpf. ETPF lists a texture hash, dimensions, format and virtual address. RDS5 maps virtual chunks to physical archive offsets.
 
-The logo tool replaces tiled BC1 bytes inside a supported zlib chunk, recompresses it and shifts subsequent physical offsets. It preserves the virtual locations and texture identity. Round-trip decode the generated file with SixNG to confirm the portrait or artwork before installation.
+Most station logos are 256×256 BC1_UNORM (32 KiB). Some are BC7_UNORM (64 KiB): on the measured build Stockyard FM (105acb2a26a0e144) and Vice City FM (c176ec7c3d4760fc). Both use S4K tiling; SixNG's gfx10 layout with 8 or 16 bytes per block gives the order (checked against a probe texture decoded by SixNG). The logo tool replaces tiled BC1 or BC7 bytes inside a supported zlib chunk, recompresses it and shifts subsequent physical offsets. It preserves the virtual locations and texture identity. Round-trip decode the generated file with SixNG to confirm the portrait or artwork before installation.
 
 ## Text
 

@@ -1,4 +1,4 @@
-"""Write a new UI texture store from a prepared tiled BC1 logo."""
+"""Write a new UI texture store from a prepared tiled BC1 or BC7 logo."""
 import argparse,json,shutil,struct,sys,zlib
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -16,7 +16,7 @@ entry=json.loads(args.index.read_text(encoding="utf-8-sig"))["textures"]
 hash_id=args.hash.removeprefix("0x")
 t,=[x for x in entry if x["hash"]==int(hash_id,16)]
 raw=args.tiled.read_bytes()
-assert (t["width"],t["height"],t["dxgi_format"],t["size"],(t["d1"]>>24)&15,len(raw))==(256,256,71,32768,1,32768)
+assert (t["width"],t["height"],t["dxgi_format"],t["size"],(t["d1"]>>24)&15,len(raw)) in ((256,256,71,32768,1,32768),(256,256,98,65536,1,65536)), "supported: 256x256 one-mip BC1_UNORM or BC7_UNORM"
 out.parent.mkdir(parents=True,exist_ok=True)
 def physical(a):return (a&0x3ffffff)<<8
 def virtual(a,b):return 0x1000+(b&0xfffff)*0x4000+(a>>30)*0x1000

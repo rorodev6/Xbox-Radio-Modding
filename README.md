@@ -12,7 +12,7 @@ A community toolkit by **Roro** for replacing existing radio music and station a
 | Component | Method | Status |
 |---|---|---|
 | Music | Re-encode your audio into an existing interleaved Opus bank | Tested locally with Flash FM and Radio La Ola |
-| Station logo | Replace one BC1 texture inside the UI texture store | Portrait and single artwork tested locally |
+| Station logo | Replace one BC1 or BC7 texture inside the UI texture store | BC1 and BC7 logos tested locally |
 | Track and artist text | Separate localized text resources | Research only; installer does not change text |
 | Station name | Separate localized station label | Research only; installer does not change text |
 
