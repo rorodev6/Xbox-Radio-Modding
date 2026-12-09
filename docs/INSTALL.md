@@ -57,7 +57,7 @@ Both restore and installation require temporary free space for a full archive.
 
 ## 5. Add a logo
 
-This helper supports a 256×256, single-mip, BC1_UNORM texture using S4K tiling and a zlib-backed chunk. Unsupported textures fail validation.
+This helper supports a 256×256, single-mip, BC1_UNORM or BC7_UNORM texture using S4K tiling and a zlib-backed chunk. Unsupported textures fail validation. Check the slot's dxgi_format in ui.json: 71 is BC1, 98 is BC7.
 
 List textures:
 
@@ -72,6 +72,10 @@ Install Pillow. Copy tools/tile_logo.rs and SixNG's crates/sixng-core/src/gfx10.
     python -m pip install Pillow
     python -c "from PIL import Image,ImageOps; ImageOps.fit(Image.open('my-logo.png').convert('RGB'),(256,256),Image.Resampling.LANCZOS).save('logo.dds',pixel_format='DXT1')"
     rustc -Awarnings tile_logo.rs -o tile_logo.exe
+
+For a BC7 slot (dxgi_format 98) make logo.dds with the repository's BC7 helper instead of the Pillow line, then run tile_logo.exe the same way:
+
+    python path\to\repository\tools\logo_bc7.py my-logo.png logo.dds
     .\tile_logo.exe
 
 Back in the repository:
