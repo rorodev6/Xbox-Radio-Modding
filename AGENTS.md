@@ -28,7 +28,7 @@ Commit only tools, documentation and tests with synthetic data. Never include a 
 
 ## Checks
 
-python -m py_compile tools/prepare_radio.py tools/opus_bank.py tools/prepare_logo.py tools/install.py tools/prepare_text.py tools/logo_bc7.py
+python -m py_compile tools/prepare_radio.py tools/opus_bank.py tools/prepare_logo.py tools/install.py tools/prepare_text.py tools/logo_bc7.py tools/find_hidden_banks.py
 python tools/prepare_radio.py --help
 python tools/prepare_logo.py --help
 python tools/install.py --help
@@ -38,7 +38,7 @@ Use a synthetic archive or a temporary user-supplied local copy for functional v
 
 ## Known unfinished work
 
-Track and artist text is patched by tools/prepare_text.py for one measured table layout. Station names are not patched by the toolkit. Full Flash FM coverage has not been achieved. Future contributors should trace missing tracks, identify their metadata and add narrowly validated support.
+Song titles and artists are patched by tools/prepare_text.py. Station names can only be replaced by text of the same length or shorter (their table has no spare space). Name-based discovery misses hidden banks; tools/find_hidden_banks.py finds them from the sound metadata. Listen in game: a found bank can be talk or an ident.
 
 
 ## Exact archive targets and PNG workflow

@@ -117,3 +117,13 @@ An artist label is shared by every song of that artist on the station. Then prep
     python tools/install.py --game-copy 'D:\Games\MyXboxCopy' --prepared 'D:\RadioOutput\Text\data.rpf'
 
 The same tool works for other text tables (pass their id as --resource). Install the optional `deflate` package (`python -m pip install deflate`): it packs like the game. If a chunk does not fit, shorten some names; a table stored as one big chunk (such as station names) accepts only text of the same length or shorter. Restore with --restore text.
+
+## Optional: replace hidden music banks
+
+Some songs have no known bank name and keep playing the original. Export the audio metadata once, then find the hidden banks and pass them to prepare_radio.py:
+
+    & $sixng --game $game --work $work audio-meta audio -o 'D:\RadioWork\AudioMeta'
+    python tools/find_hidden_banks.py --game $game --work $work --out 'D:\RadioWork\hidden.json' flash_fm
+    python tools/prepare_radio.py --game $game --work $work --station flash_fm --track 'D:\Music\my-song.mp3' --ffmpeg 'D:\Tools\ffmpeg.exe' --extra 'D:\RadioWork\hidden.json' --out 'D:\RadioOutput\FlashFM'
+
+The sound metadata offset (default b02000) is the schema 166 file in the audio-meta index.jsonl; pass it with --meta if your build differs.
