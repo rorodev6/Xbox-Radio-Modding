@@ -37,7 +37,10 @@ def blocks(raw):
         raise ValueError("unexpected block table pointer: unsupported layout")
     t &= 0x0FFFFFFF
     out = []
-    for i in range(struct.unpack_from("<H", raw, 0x4C)[0]):
+    n = struct.unpack_from("<H", raw, 0x4C)[0]
+    if t + 16 * n > len(raw):
+        raise ValueError("block table outside the data")
+    for i in range(n):
         h, size, p = struct.unpack_from("<IIQ", raw, t + 16 * i)
         out.append((h, p & 0x0FFFFFFF, size) if p >> 28 == 5 else (h, None, size))
     return out
@@ -78,9 +81,10 @@ def parse(raw):
     return roff, sref, strs, labels, bl
 
 
-def in_place(raw, sref, new, bl, old):
-    """Every changed string no longer than before: overwrite it at its offset, NUL-padded.
-    Only those bytes change, so a table stored in one tightly packed chunk can still fit."""
+def in_place(raw, sref, new, bl, old, keep_tail=True):
+    """Every changed string no longer than before: overwrite it at its offset and end it
+    with a NUL; the old bytes after that NUL stay. Only those bytes change, so a table
+    stored in one tightly packed chunk still compresses to about the same size."""
     if any(len(n) > len(o) for n, o in zip(new, old)):
         return None
     out = bytearray(raw)
@@ -88,7 +92,10 @@ def in_place(raw, sref, new, bl, old):
         if n != o:
             blk, at = sref[i]
             start = bl[blk - 1][1] + at
-            out[start:start + len(o)] = n + bytes(len(o) - len(n))
+            if keep_tail:  # old bytes after the new NUL stay: about the same compression
+                out[start:start + len(n) + 1] = n + bytes(1)
+            else:
+                out[start:start + len(o)] = n + bytes(len(o) - len(n))
     return out
 
 
@@ -148,42 +155,69 @@ def best(data):
     return out
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--game", type=Path, required=True, help="Your unmodified game folder (contains data.rpf)")
-    ap.add_argument("--work", type=Path, required=True, help="SixNG work folder with index/data.json")
-    ap.add_argument("--resource", required=True, help="Text table id, e.g. 1c1c010 (from SixNG text output)")
-    ap.add_argument("--labels", type=Path, required=True, help="JSON: label hash (hex) -> new text")
-    ap.add_argument("--out", type=Path, required=True, help="NEW output folder")
-    args = ap.parse_args()
+def read_table(f, streams):
+    """Decompress a resource; returns (raw bytes, original compressed chunks)."""
+    original, raw = [], b""
+    for off, csize, usize in streams:
+        f.seek(off)
+        original.append(f.read(csize))
+        d = zlib.decompressobj()
+        piece = d.decompress(original[-1])
+        if not d.eof or len(piece) != usize:
+            raise ValueError("SixNG index does not match this data.rpf: rebuild the index from this build")
+        raw += piece
+    return bytearray(raw), original
 
-    src = (args.game / "data.rpf").resolve(strict=True)
-    if args.out.exists():
-        raise ValueError("--out must be a NEW folder.")
-    if args.out.resolve().is_relative_to(args.game.resolve()):
-        raise ValueError("--out must be outside the game folder.")
-    index = json.loads((args.work / "index/data.json").read_text(encoding="utf-8"))
-    rid = "data.rpf@" + args.resource.lower().removeprefix("0x")
-    entry, = [e for e in index["entries"] if e["id"] == rid]
-    streams = entry["streams"]  # [absolute offset, compressed size, uncompressed size]
 
-    original = []
-    with src.open("rb") as f:
-        raw = b""
-        for off, csize, usize in streams:
-            f.seek(off)
-            original.append(f.read(csize))
-            d = zlib.decompressobj()
-            piece = d.decompress(original[-1])
-            if not d.eof or len(piece) != usize:
-                raise ValueError("SixNG index does not match this data.rpf: rebuild the index from this build")
-            raw += piece
-    raw = bytearray(raw)
+def fit(raw, original, streams, roff, sref, strs, bl, new):
+    """Try every layout; returns (table bytes, compressed region) or (None, reason)."""
+    why = "new strings need more space than the table's string blobs have"
+    for aligns in ("tail", "nul", (2, 1), (1,)):  # in place (no string longer), even offsets, packed
+        try:
+            out = (in_place(raw, sref, new, bl, strs, aligns == "tail") if isinstance(aligns, str)
+                   else relayout(raw, sref, new, bl, roff, aligns, strs))
+        except ValueError as error:
+            why = str(error)
+            continue
+        if out is None:
+            continue
+        if parse(out)[2] != new:
+            if isinstance(aligns, str):  # another string shares these bytes: rewrite the blob instead
+                continue
+            raise ValueError("internal check failed")
+        region, pos, fits, sizes = bytearray(), 0, True, []
+        for k, (off, csize, usize) in enumerate(streams):
+            piece = bytes(out[pos:pos + usize])
+            enc = original[k] if piece == raw[pos:pos + usize] else best(piece)  # unchanged: keep the game's bytes
+            pos += usize
+            limit = (streams[k + 1][0] - off) if k + 1 < len(streams) else csize
+            sizes.append(f"chunk {k}: {len(enc)} of {limit} bytes")
+            fits &= len(enc) <= limit
+            rel = off - streams[0][0]
+            region[len(region):rel] = bytes(rel - len(region))
+            region[rel:rel + limit] = enc[:limit] + bytes(max(0, limit - len(enc)))
+        if fits:
+            return out, region
+        why = "a chunk does not fit (" + "; ".join(sizes) + ")"
+    return None, why
+
+
+def cut(text, floor):
+    """Shorter text, cut at a word boundary, not below floor bytes; None if impossible."""
+    b = text.encode("utf-8")
+    target = max(floor, len(b) - max(2, len(b) // 10))
+    if target >= len(b):
+        return None
+    t = b[:target].decode("utf-8", "ignore")
+    t = t[:t.rfind(" ")] if " " in t[len(t) // 2:] else t
+    t = t.rstrip(" -,(&")
+    return t if floor <= len(t.encode("utf-8")) < len(b) else None
+
+
+def prepare_table(f, streams, labels, shorten):
+    raw, original = read_table(f, streams)
     roff, sref, strs, where, bl = parse(raw)
-
-    labels = json.loads(args.labels.read_text(encoding="utf-8"))
-    new = list(strs)
-    missing = []
+    new, wanted, missing = list(strs), {}, []
     for h, text in labels.items():
         i = where.get(int(h, 16))
         if i is None:
@@ -192,55 +226,96 @@ def main():
         if "\0" in text:
             raise ValueError(f"label {h}: NUL in text")
         new[i] = text.encode("utf-8")
+        wanted[i] = text
     if missing:
-        print(f"warning: {len(missing)} labels are not in this table: {', '.join(missing[:8])}", file=sys.stderr)
-
-    region_start = streams[0][0]
-    fits, sizes, why = False, [], "new strings need more space than the table's string blobs have"
-    for aligns in ((2, 1), (1,), None):  # packed if even offsets do not fit; last: in place
-        try:
-            out = relayout(raw, sref, new, bl, roff, aligns, strs) if aligns else in_place(raw, sref, new, bl, strs)
-        except ValueError as error:
-            why = str(error)
-            continue
-        if out is None:
-            continue
-        if parse(out)[2] != new:
-            raise ValueError("internal check failed")
-        region, pos, sizes, fits = bytearray(), 0, [], True
-        for k, (off, csize, usize) in enumerate(streams):
-            piece = bytes(out[pos:pos + usize])
-            enc = original[k] if piece == raw[pos:pos + usize] else best(piece)  # unchanged: keep the game's bytes
-            pos += usize
-            limit = (streams[k + 1][0] - off) if k + 1 < len(streams) else csize
-            sizes.append(f"chunk {k}: {len(enc)} of {limit} bytes")
-            fits &= len(enc) <= limit
-            rel = off - region_start
-            region[len(region):rel] = bytes(rel - len(region))
-            region[rel:rel + limit] = enc[:limit] + bytes(max(0, limit - len(enc)))
-        if fits:
+        print(f"  warning: {len(missing)} labels are not in this table: {', '.join(missing[:8])}", file=sys.stderr)
+    cuts = {}
+    while True:
+        out, region = fit(raw, original, streams, roff, sref, strs, bl, new)
+        if out is not None:
             break
-    print(chr(10).join(sizes))
-    if not fits:
-        raise ValueError((why if not sizes else "a chunk does not fit") + ": use shorter text"
-                         + ("" if deflate else " or `pip install deflate` for better compression"))
+        if not shorten:
+            raise ValueError(region + ": use shorter text or --shorten"
+                             + ("" if deflate else " (pip install deflate packs like the game)"))
+        # shorten the longest new string that can still lose a word (keep >= 70 %, >= 6 bytes)
+        options = [(len(new[i]), i) for i in wanted
+                   if cut(new[i].decode("utf-8"), max(6, int(len(wanted[i].encode("utf-8")) * 0.7)))]
+        if not options:
+            raise ValueError(region + ": even with --shorten; use shorter text")
+        i = max(options)[1]
+        new[i] = cut(new[i].decode("utf-8"), max(6, int(len(wanted[i].encode("utf-8")) * 0.7))).encode("utf-8")
+        cuts[i] = new[i].decode("utf-8")
+    for i, t in cuts.items():
+        print(f"  shortened: {wanted[i]!r} -> {t!r}")
+    return out, region, sum(a != b for a, b in zip(new, strs))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--game", type=Path, required=True, help="Your unmodified game folder (contains data.rpf)")
+    ap.add_argument("--work", type=Path, required=True, help="SixNG work folder with index/data.json")
+    ap.add_argument("--resource", action="append", default=[],
+                    help="Text table id, e.g. 1c1c010 (repeat for language copies); not needed when --labels has 'tables'")
+    ap.add_argument("--labels", type=Path, required=True,
+                    help="JSON: label hash (hex) -> new text, or {\"tables\": {table id: {hash: text}}} from song_labels.py")
+    ap.add_argument("--shorten", action="store_true",
+                    help="if a chunk does not fit, cut the longest new strings at a word (keeps at least 70 %%)")
+    ap.add_argument("--skip-unfit", action="store_true",
+                    help="write the tables that fit and report the others, instead of failing")
+    ap.add_argument("--out", type=Path, required=True, help="NEW output folder")
+    args = ap.parse_args()
+
+    src = (args.game / "data.rpf").resolve(strict=True)
+    if args.out.exists():
+        raise ValueError("--out must be a NEW folder.")
+    if args.out.resolve().is_relative_to(args.game.resolve()):
+        raise ValueError("--out must be outside the game folder.")
+    labels = json.loads(args.labels.read_text(encoding="utf-8"))
+    if "tables" in labels:
+        jobs = labels["tables"]
+    elif args.resource:
+        jobs = {r: labels for r in args.resource}
+    else:
+        raise ValueError("give --resource, or a labels file with 'tables'")
+    index = {e["id"]: e for e in json.loads((args.work / "index/data.json").read_text(encoding="utf-8"))["entries"]}
+
+    results, skipped = [], []
+    with src.open("rb") as f:
+        for rid, table_labels in jobs.items():
+            key = "data.rpf@" + rid.lower().removeprefix("0x").removeprefix("data.rpf@")
+            if key not in index:
+                raise ValueError(f"{rid}: not in the SixNG index")
+            streams = index[key]["streams"]  # [absolute offset, compressed size, uncompressed size]
+            print(f"{key}:")
+            try:
+                out, region, changed = prepare_table(f, streams, table_labels, args.shorten)
+            except ValueError as error:
+                if not args.skip_unfit:
+                    raise
+                print(f"  NOT WRITTEN: {error}")
+                skipped.append(rid)
+                continue
+            print(f"  {changed} strings changed")
+            results.append((streams, out, region))
 
     args.out.mkdir(parents=True)
     dst = args.out / "data.rpf"
     shutil.copyfile(src, dst)
     with dst.open("r+b") as f:
-        f.seek(region_start)
-        f.write(region)
-        f.seek(region_start)
-        back = f.read(len(region))
-    check = b""
-    for off, csize, usize in streams:
-        d = zlib.decompressobj()
-        check += d.decompress(back[off - region_start:])
-    if check[:len(out)] != bytes(out):
-        raise ValueError("read-back check failed")
-    changed = sum(a != b for a, b in zip(new, strs))
-    print(f"{changed} strings changed")
+        for streams, out, region in results:
+            f.seek(streams[0][0])
+            f.write(region)
+        f.flush()
+        for streams, out, region in results:
+            f.seek(streams[0][0])
+            back = f.read(len(region))
+            check = b""
+            for off, csize, usize in streams:
+                check += zlib.decompressobj().decompress(back[off - streams[0][0]:])
+            if check[:len(out)] != bytes(out):
+                raise ValueError("read-back check failed")
+    if skipped:
+        print(f"Tables not written (text does not fit): {', '.join(skipped)}")
     print(f"Ready: {dst}  (install with install.py --prepared)")
 
 

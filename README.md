@@ -14,7 +14,8 @@ A community toolkit by **Roro** for replacing existing radio music and station a
 | Music | Re-encode your audio into an existing interleaved Opus bank | Tested locally with Flash FM and Radio La Ola |
 | Station logo | Replace one BC1 or BC7 texture inside the UI texture store | BC1 and BC7 logos tested locally |
 | Track and artist text | Replace strings in a localized text table of data.rpf | Radio table tested in game on one Xbox build (830 strings) |
-| Station name | Separate localized station label | Research only; installer does not change text |
+| Station name | Same text tables (song_labels.py) | Only names of the same length or shorter fit |
+| Whole stations | One song per bank, real song lengths, names and logos from one config (replace_stations.py) | Audio, lengths, song names and logos tested in game on one Xbox build |
 
 The tools modify **game archives only**. Launch the resulting game folder with a compatible runtime or fork of your choice. No patched engine executable or custom audio player is installed.
 

@@ -32,12 +32,12 @@ A text table is a 0x7a meta resource (0DRPz) stored as one or more zlib chunks. 
 - 0x101: hash map of 16-byte slots; a used slot is (u32 label hash, u32 0, u64 index << 24 | 1).
 - 0x10: string blob, NUL-terminated UTF-8; big tables have several blobs (pages of at most 1 MiB).
 
-tools/prepare_text.py rewrites the blobs and the string refs and keeps the hash map and block sizes. It tries, in order: strings in their blob and order at even offsets, the same packed, and (when no string gets longer) each string overwritten in place. A string that does not fit its full blob moves to the blob with the most free space. Unchanged chunks keep their original bytes. Rules from in-game tests:
+tools/prepare_text.py rewrites the blobs and the string refs and keeps the hash map and block sizes. It tries, in order: (when no string gets longer) each string overwritten in place, ended by a NUL with the old bytes after it kept (smallest change to the compressed size), the same with NUL padding, strings in their blob and order at even offsets, and the same packed. With --shorten it then cuts the longest new strings at a word (at least 70 % kept). A string that does not fit its full blob moves to the blob with the most free space. Unchanged chunks keep their original bytes. Rules from in-game tests:
 
 - Chunk starts must not move. A version that wrote the second chunk 16 bytes later, otherwise correct and readable by SixNG, made the game show no song names at all, also on unchanged stations. Each recompressed chunk must fit before the next chunk's original start, and the last within its original compressed size.
 - Placing strings at even offsets makes the string refs compress about 300 bytes (1.5%) smaller than with the original offsets. On the radio table that made 830 changed strings fit without cutting any.
 
-Space limits: the game compresses with libdeflate level 12, the same as the tool with the optional `deflate` package, so a table stored as one large chunk has no spare space; on the measured build the station-name table (data.rpf@19be010, 3.8 MiB, blobs full) accepts only text of the same length or shorter. Checked on the measured build: all 14482 text tables in data.rpf parse, and all rewrite unchanged within their chunk space.
+Space limits: the game compresses with libdeflate level 12, the same as the tool with the optional `deflate` package, so a table stored as one large chunk has no spare space; on the measured build the station-name table (data.rpf@19be010, 3.8 MiB, blobs full) accepts only text of the same length or shorter, and even that fits only sometimes: two names shortened from 11 to 7 bytes made the chunk 2 to 40 bytes too large, depending on the padding. Checked on the measured build: all 14482 text tables in data.rpf parse, and all rewrite unchanged within their chunk space.
 
 The tool rejects tables whose layout differs from these checks.
 

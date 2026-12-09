@@ -111,12 +111,29 @@ Write a JSON file of label hash -> new text, for example:
 
     {"316a03ca": "Battle", "7de99b44": "Dance With the Dead"}
 
-An artist label is shared by every song of that artist on the station. Then prepare and install:
+Each track has its own title label (joaat of `<track id>s`) and artist label (`<track id>a`). Then prepare and install:
 
     python tools/prepare_text.py --game $game --work $work --resource 1c1c010 --labels 'D:\RadioWork\labels.json' --out 'D:\RadioOutput\Text'
     python tools/install.py --game-copy 'D:\Games\MyXboxCopy' --prepared 'D:\RadioOutput\Text\data.rpf'
 
 The same tool works for other text tables (pass their id as --resource). Install the optional `deflate` package (`python -m pip install deflate`): it packs like the game. If a chunk does not fit, shorten some names; a table stored as one big chunk (such as station names) accepts only text of the same length or shorter. Restore with --restore text.
+
+## 8. Replace whole stations in one run
+
+tools/replace_stations.py does steps 3, 5 and 7 for many stations at once, from one config file. Every song gets its own bank and plays once to its end, hidden banks are filled too, the DJ waits for the real song end, song titles and artists (from file tags, else file names) and station names go into data.rpf, and logos are replaced. Add the data index and the logo index to your work folder first:
+
+    & $sixng --game $game --work $work index data
+    & $sixng --game $game --work $work ttpf 'data/ttdb/ui/ttdb_ui.ttpf' | Set-Content -Encoding utf8 'D:\RadioWork\ui.json'
+    python -m pip install deflate
+
+Write the config (format in `python tools/replace_stations.py --help`), check the plan, then build:
+
+    python tools/replace_stations.py --config 'D:\RadioWork\stations.json' --plan-only
+    python tools/replace_stations.py --config 'D:\RadioWork\stations.json'
+
+Check, then install audio/audio.rpf, text/data.rpf and logo/data/ttdb/ui/ttdb_ui.ttpf from the output folder with install.py, one at a time. Build every time from the unmodified copy, with all stations in one config. The single tools (build_stations.py, patch_song_lengths.py, song_labels.py, build_logos.py) also run alone; each has --help. An agent skill for the whole job is in .claude/skills/replace-radio-stations/SKILL.md.
+
+Other radio mods: Runtime radio mods that work by fingerprints of the original audio (for example GTA6 Custom Radio with `game_sound=1`, whose Custom station reuses Back Country Radio's songs and DJ) do not recognize a replaced station's new audio. If Back Country Radio (`back_country_radio`) is replaced, such a mod can play the replaced songs on its own station instead of the user's music. Leave that station unchanged, or set `game_sound=0` in that mod.
 
 ## Optional: replace hidden music banks
 

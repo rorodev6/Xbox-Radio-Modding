@@ -26,9 +26,13 @@ Build and maintain a radio archive modification toolkit. Outputs must work throu
 
 Commit only tools, documentation and tests with synthetic data. Never include a game executable, archive, texture, save, music file, artwork, proprietary SDK, token, personal path or streaming trace.
 
+## Skill
+
+To replace stations for a user, follow .claude/skills/replace-radio-stations/SKILL.md.
+
 ## Checks
 
-python -m py_compile tools/prepare_radio.py tools/opus_bank.py tools/prepare_logo.py tools/install.py tools/prepare_text.py tools/logo_bc7.py tools/find_hidden_banks.py
+python -m py_compile tools/prepare_radio.py tools/opus_bank.py tools/prepare_logo.py tools/install.py tools/prepare_text.py tools/logo_bc7.py tools/find_hidden_banks.py tools/build_stations.py tools/patch_song_lengths.py tools/song_labels.py tools/build_logos.py tools/replace_stations.py
 python tools/prepare_radio.py --help
 python tools/prepare_logo.py --help
 python tools/install.py --help
