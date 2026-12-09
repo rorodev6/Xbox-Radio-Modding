@@ -6,6 +6,12 @@ The game uses ADAT audio banks inside audio.rpf. A named radio container is asso
 
 The supported music layout is interleaved Opus with one stereo substream. It uses 512 KiB music blocks containing a table of 2 KiB packet blocks. The writer preserves bank length, stream IDs, declared durations, format chunks and archive positions. It balances encoded packets between the existing packet blocks and rebuilds their sample-offset table. FFmpeg encodes stereo 48 kHz, 20 ms frames, constant bitrate up to 96 kb/s, reduced when required by the original capacity.
 
+Not every music bank has a known name. On the measured build about a quarter of the song banks are missing from the name dictionary, so name-based discovery skips them and their original songs keep playing (for Flash FM: 59 named banks, 24 hidden). The sound metadata file (audio.rpf@b02000, schema 166) holds one record per song, marked by the bytes 02 23 b4 02 00 24 b4 02 00 08 0b 00. The u32 10 bytes before the marker is the joaat hash of the bank name, the u32 22 bytes before it is the song length in milliseconds. Records of one station are stored together, sorted by the hidden name, and banks in audio.rpf are sorted by name as well; tools/find_hidden_banks.py uses this to assign each unnamed record to its station.
+
+A hidden name can often be recovered: it is `core.radiostation.<station>/<slug>`, where the slug is the lowercase song title with words joined by `_` (sometimes artist and title). Hashing slugs of the known track titles finds most of them.
+
+The game plans DJ links and adverts from the length in the song record, not from the bank. A replacement longer than the original slot needs a new value there, or the DJ talks over its end. The toolkit keeps the original slot duration, so this does not apply to its output.
+
 Source MP3 encoding is not preserved bit-for-bit. The new Opus data is lossy. The original slot's duration remains authoritative.
 
 The reference encoder was adapted from the local Roro prototype, following SixNG's audio layout reader. Validation checks container shape, packet framing, stereo flags, sample counts, output lengths and hashes.

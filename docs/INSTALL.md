@@ -96,3 +96,13 @@ For Vertex, where these CLI options are supported:
 For another fork, inspect its --help and select the modified game folder through its normal launcher. This project cannot guarantee every fork supports the build or the audio codec.
 
 Open the radio selector in a car, choose the modified station and listen. Test several track changes, another vehicle and a fresh launch. Verify both logo and audio. Keep a note of any original song that still plays.
+
+## Optional: replace hidden music banks
+
+Some songs have no known bank name and keep playing the original. Export the audio metadata once, then find the hidden banks and pass them to prepare_radio.py:
+
+    & $sixng --game $game --work $work audio-meta audio -o 'D:\RadioWork\AudioMeta'
+    python tools/find_hidden_banks.py --game $game --work $work --out 'D:\RadioWork\hidden.json' flash_fm
+    python tools/prepare_radio.py --game $game --work $work --station flash_fm --track 'D:\Music\my-song.mp3' --ffmpeg 'D:\Tools\ffmpeg.exe' --extra 'D:\RadioWork\hidden.json' --out 'D:\RadioOutput\FlashFM'
+
+The sound metadata offset (default b02000) is the schema 166 file in the audio-meta index.jsonl; pass it with --meta if your build differs.
