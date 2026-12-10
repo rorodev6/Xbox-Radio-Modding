@@ -15,7 +15,7 @@ import opus_bank
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
-def tracks(work, station):
+def tracks(work, station, extra=None):
     names = json.loads((work / "names/names.json").read_text())["names"]
     containers = json.loads((work / "index/audio_containers_audio.json").read_text())
     with gzip.open(work / "index/audio_audio.json.gz", "rt") as file:
@@ -30,6 +30,15 @@ def tracks(work, station):
                     streams = [stream for stream in bank["streams"] if stream[5] != 0]
                     if len(streams) == 1 and streams[0][3:6] == [11, 1, 2]:
                         found[int(address, 16)] = (name, bank, streams[0])
+    # hidden banks from find_hidden_banks.py: same checks as named banks
+    for key in (station, station + "_unlockables"):
+        for row in (extra or {}).get(key, []):
+            bank = banks.get(row["offset"])
+            if bank is None:
+                raise ValueError(f"Hidden bank {row['hash']}: not in the index of this build.")
+            streams = [stream for stream in bank["streams"] if stream[5] != 0]
+            if len(streams) == 1 and streams[0][3:6] == [11, 1, 2] and row["offset"] not in found:
+                found[row["offset"]] = (f"core.radiostation.{key}/#{row['hash']}", bank, streams[0])
     if not found:
         raise ValueError("No compatible named music banks found. Build all indexes first.")
     return found
@@ -42,6 +51,7 @@ def main():
     parser.add_argument("--track", type=Path, required=True)
     parser.add_argument("--ffmpeg", required=True, help="ffmpeg executable with libopus")
     parser.add_argument("--out", type=Path, required=True, help="NEW output folder")
+    parser.add_argument("--extra", type=Path, help="JSON from find_hidden_banks.py: also replace hidden banks")
     args = parser.parse_args()
     if sys.flags.optimize:
         raise ValueError("Run Python normally, without -O. Format checks must remain enabled.")
@@ -56,7 +66,8 @@ def main():
     source = game / "audio.rpf"
     if not source.is_file() or out.exists():
         raise ValueError("audio.rpf must exist and output must be a NEW folder.")
-    selected = tracks(work, args.station)
+    extra = json.loads(args.extra.read_text(encoding="utf-8")) if args.extra else None
+    selected = tracks(work, args.station, extra)
     rows = []
     opus_bank.ffmpeg = args.ffmpeg
     opus_bank.track = track
@@ -103,7 +114,8 @@ def main():
         (out / "manifest.json").write_text(json.dumps({
             "station": args.station, "source_size": source.stat().st_size,
             "track_sha256": sha(track.read_bytes()), "banks": rows,
-            "coverage": "Named banks only. Unresolved tracks and DJ speech are not replaced."
+            "coverage": ("Named and hidden banks from --extra." if extra else "Named banks only.")
+                        + " Unresolved tracks and DJ speech are not replaced."
         }, indent=2), encoding="utf-8")
     print(f"Ready: {out / 'audio.rpf'}")
     print("Read docs/INSTALL.md before installing. Coverage must be checked in game.")
