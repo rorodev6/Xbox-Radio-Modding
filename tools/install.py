@@ -16,16 +16,16 @@ def digest(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game-copy", type=Path, required=True)
-    parser.add_argument("--prepared", type=Path, help="Prepared audio.rpf or ttdb_ui.ttpf")
-    parser.add_argument("--restore", choices=("audio", "logo"))
+    parser.add_argument("--prepared", type=Path, help="Prepared audio.rpf, ttdb_ui.ttpf or data.rpf")
+    parser.add_argument("--restore", choices=("audio", "logo", "text"))
     args = parser.parse_args()
     if bool(args.prepared) == bool(args.restore):
         parser.error("Choose --prepared OR --restore")
     root = args.game_copy.resolve(strict=True)
     if not (root / "game_scarlett_master.exe").is_file():
         raise ValueError("Select the folder containing game_scarlett_master.exe.")
-    relative = {"audio.rpf": Path("audio.rpf"), "ttdb_ui.ttpf": Path("data/ttdb/ui/ttdb_ui.ttpf")}
-    name = {"audio": "audio.rpf", "logo": "ttdb_ui.ttpf"}[args.restore] if args.restore else args.prepared.name
+    relative = {"audio.rpf": Path("audio.rpf"), "ttdb_ui.ttpf": Path("data/ttdb/ui/ttdb_ui.ttpf"), "data.rpf": Path("data.rpf")}
+    name = {"audio": "audio.rpf", "logo": "ttdb_ui.ttpf", "text": "data.rpf"}[args.restore] if args.restore else args.prepared.name
     if name not in relative:
         raise ValueError("Unsupported prepared file name.")
     target = root / relative[name]
@@ -35,7 +35,7 @@ def main():
     source = backup if args.restore else args.prepared.resolve(strict=True)
     if source.resolve() == target.resolve():
         raise ValueError("Input is already the installed file.")
-    expected_magic = b"9FPR" if name == "audio.rpf" else b"RDS5"
+    expected_magic = b"RDS5" if name == "ttdb_ui.ttpf" else b"9FPR"
     with source.open("rb") as file:
         if file.read(4) != expected_magic:
             raise ValueError("Unexpected archive magic.")

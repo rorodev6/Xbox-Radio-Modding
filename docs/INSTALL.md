@@ -96,3 +96,20 @@ For Vertex, where these CLI options are supported:
 For another fork, inspect its --help and select the modified game folder through its normal launcher. This project cannot guarantee every fork supports the build or the audio codec.
 
 Open the radio selector in a car, choose the modified station and listen. Test several track changes, another vehicle and a fresh launch. Verify both logo and audio. Keep a note of any original song that still plays.
+
+## 7. Change song titles and artists
+
+Export the radio text table with SixNG and find the label hashes of the titles and artists you want to change (the song's original title and artist text identify them):
+
+    & $sixng --game $game --work $work text data --only 1c1c010 -o 'D:\RadioWork\Text'
+
+Write a JSON file of label hash -> new text, for example:
+
+    {"316a03ca": "Battle", "7de99b44": "Dance With the Dead"}
+
+An artist label is shared by every song of that artist on the station. Then prepare and install:
+
+    python tools/prepare_text.py --game $game --work $work --resource 1c1c010 --labels 'D:\RadioWork\labels.json' --out 'D:\RadioOutput\Text'
+    python tools/install.py --game-copy 'D:\Games\MyXboxCopy' --prepared 'D:\RadioOutput\Text\data.rpf'
+
+The same tool works for other text tables (pass their id as --resource). Install the optional `deflate` package (`python -m pip install deflate`): it packs like the game. If a chunk does not fit, shorten some names; a table stored as one big chunk (such as station names) accepts only text of the same length or shorter. Restore with --restore text.
