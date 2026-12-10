@@ -28,7 +28,7 @@ Commit only tools, documentation and tests with synthetic data. Never include a 
 
 ## Checks
 
-python -m py_compile tools/prepare_radio.py tools/opus_bank.py tools/prepare_logo.py tools/install.py
+python -m py_compile tools/prepare_radio.py tools/opus_bank.py tools/prepare_logo.py tools/install.py tools/logo_bc7.py
 python tools/prepare_radio.py --help
 python tools/prepare_logo.py --help
 python tools/install.py --help
