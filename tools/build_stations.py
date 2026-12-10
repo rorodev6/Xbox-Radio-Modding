@@ -74,9 +74,11 @@ FILENAME_CHARS = str.maketrans({"⧸": "/", "∕": "/", "：": ":", "？": "?", 
 
 def name_from_file(filename):
     """(artist, title) from a file name. Handles "Artist - Title", "01. Artist - Title",
-    "01 Artist - Title", "Artist - Album - 07 - Title"; otherwise ("", name)."""
+    "01 Artist - Title", "Artist - Album - 07 - Title" (or "NA" for the number), and
+    a " - Copy" / " (2)" suffix of duplicated files; otherwise ("", name)."""
     stem = Path(filename).stem.translate(FILENAME_CHARS)
-    m = re.match(r"^(.*?) - (.*) - (\d+) - (.+)$", stem)
+    stem = re.sub(r"(\s+-\s+Copy|\s+\(\d+\)|\s+copy)$", "", stem, flags=re.I)  # duplicated files
+    m = re.match(r"^(.*?) - (.*) - (\d+|NA|N/A) - (.+)$", stem)  # track number may be missing ("NA")
     if m:
         return m.group(1).strip(), m.group(4).strip()
     stem = re.sub(r"^\s*(\d{1,3}\s*[.\-_)]\s+|\d{2}\s+)", "", stem)
