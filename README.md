@@ -12,9 +12,10 @@ A community toolkit by **Roro** for replacing existing radio music and station a
 | Component | Method | Status |
 |---|---|---|
 | Music | Re-encode your audio into an existing interleaved Opus bank | Tested locally with Flash FM and Radio La Ola |
-| Station logo | Replace one BC1 texture inside the UI texture store | Portrait and single artwork tested locally |
-| Track and artist text | Separate localized text resources | Research only; installer does not change text |
-| Station name | Separate localized station label | Research only; installer does not change text |
+| Station logo | Replace one BC1 or BC7 texture inside the UI texture store | BC1 and BC7 logos tested locally |
+| Track and artist text | Replace strings in a localized text table of data.rpf | Radio table tested in game on one Xbox build (830 strings) |
+| Station name | Same text tables (song_labels.py) | Only names of the same length or shorter fit |
+| Whole stations | One song per bank, real song lengths, names and logos from one config (replace_stations.py) | Audio, lengths, song names and logos tested in game on one Xbox build |
 
 The tools modify **game archives only**. Launch the resulting game folder with a compatible runtime or fork of your choice. No patched engine executable or custom audio player is installed.
 
@@ -30,7 +31,7 @@ Let **GAME_COPY** mean the extracted Xbox game folder containing **game_scarlett
 | Station music | Your MP3 or other FFmpeg-readable audio | audio.rpf from prepare_radio.py | **audio.rpf** |
 | Station logo | Your PNG, converted to tiled BC1 | ttdb_ui.ttpf from prepare_logo.py | **data/ttdb/ui/ttdb_ui.ttpf** |
 | Station name | Separate localized text labels | No supported output yet | Located in **data.rpf**; no text installer is provided |
-| Song title and artist | Separate localized text labels | No supported output yet | Located in **data.rpf**; no text installer is provided |
+| Song title and artist | JSON of label hash -> new text | data.rpf from prepare_text.py | **data.rpf** |
 
 **The PNG is an input to the texture tool.** Convert it into the existing texture slot, then install the generated **ttdb_ui.ttpf** archive. Copying a PNG into the game directory will not replace the icon. Likewise, the MP3 must be encoded into the music banks before installing **audio.rpf**.
 
