@@ -96,6 +96,18 @@ def main():
         above = min([r[0] for s, r in rng.items() if s != st and r[0] > hi], default=1 << 62)
         return below < addr < above
 
+    lengths = {}
+    for h, st in recs:
+        mu = st and music(h)
+        if mu:
+            lo, hi = lengths.get(st, (mu[1], mu[1]))
+            lengths[st] = (min(lo, mu[1]), max(hi, mu[1]))
+
+    def misfit(seconds, st):
+        """0 when the bank's length is inside the station's named song lengths (20 % margin)."""
+        lo, hi = lengths[st]
+        return 0 if lo * 0.8 <= seconds <= hi * 1.2 else 1
+
     def dist(addr, st):
         lo, hi = rng[st]
         return 0 if lo <= addr <= hi else min(abs(addr - lo), abs(addr - hi))
@@ -111,7 +123,9 @@ def main():
             l += 1
         for h, o in recs[f:l + 1]:
             mu = music(h)
-            if o is None and mu and (h not in owner or dist(mu[0], st) < dist(mu[0], owner[h][0])):
+            # a bank claimed by two stations: the one whose song lengths fit it, then the nearer one
+            if o is None and mu and (h not in owner or (misfit(mu[1], st), dist(mu[0], st))
+                                     < (misfit(mu[1], owner[h][0]), dist(mu[0], owner[h][0]))):
                 owner[h] = (st, {"hash": h, "offset": mu[0], "seconds": round(mu[1], 2)})
     wanted = [s for b in a.stations for s in (b, b + "_unlockables") if s in rng]
     out = {st: sorted((x for o, x in owner.values() if o == st), key=lambda x: x["offset"]) for st in wanted}
