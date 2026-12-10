@@ -24,6 +24,7 @@ need a lower bitrate or fade) without touching any archive. Run it first.
 Next steps: patch_song_lengths.py on the new audio.rpf, then song_labels.py.
 """
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -33,6 +34,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -164,7 +166,7 @@ def silence_packet(ffmpeg, bitrate):
         # Near-silent noise keeps the encoder in stereo CELT mode (the bank
         # layout requires stereo 20 ms packets); -100 dBFS is inaudible.
         cmd = [ffmpeg, "-v", "error", "-f", "lavfi", "-i",
-               "anoisesrc=color=white:amplitude=0.00001:sample_rate=48000",
+               "anoisesrc=color=white:amplitude=0.00001:sample_rate=48000:seed=1",
                "-t", "2", "-ac", "2", "-c:a", "libopus", "-b:a", f"{bitrate}k", "-vbr", "off",
                "-frame_duration", "20", "-f", "opus", "pipe:1"]
         pk = list(opus_bank.read_ogg(subprocess.check_output(cmd)))[2:]
@@ -311,6 +313,24 @@ def build_bank(original, data_offset, ffmpeg, song, song_s, min_bitrate=48):
                                 pad_packets=pad, markers_moved=moved)
 
 
+
+def encode_one(task):
+    """One bank, in a worker process: read it, encode the song into it, write it to the stage folder."""
+    source, off, size, data_offset, data_size, name, ffmpeg, song, song_s, min_bitrate, stage = task
+    with open(source, "rb") as f:
+        f.seek(off)
+        original = f.read(size)
+    if len(original) != size or original[:4] != b"ADAT":
+        raise ValueError(f"{name}: index does not match this archive.")
+    if data_offset + data_size != len(original):
+        raise ValueError(f"{name}: unsupported bank tail.")
+    new, info = build_bank(original, data_offset, ffmpeg, song, song_s, min_bitrate)
+    if len(new) != len(original):
+        raise ValueError("Bank size changed.")
+    (Path(stage) / f"{off:x}.bank").write_bytes(new)
+    return off, sha(original), sha(new), info
+
+
 def capacity_s(data_size, nblocks, per_page):
     """Approximate seconds a bank holds at per_page packets per page."""
     pages = data_size // 2048 - nblocks
@@ -358,6 +378,8 @@ def main():
                     help="lowest Opus bitrate (kbps) used to fit songs longer than the slot (default 48)")
     ap.add_argument("--extra", type=Path,
                     help="output of find_hidden_banks.py: also fill song banks without a known name")
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1),
+                    help="banks encoded at the same time (default: CPU cores - 1)")
     ap.add_argument("--plan-only", action="store_true")
     args = ap.parse_args()
     extra = json.loads(args.extra.read_text(encoding="utf-8")) if args.extra else {}
@@ -422,27 +444,29 @@ def main():
     banks_out = []
     with tempfile.TemporaryDirectory(prefix="radio-build-", dir=out.parent) as temp:
         stage = Path(temp)
-        with source.open("rb") as f:
-            for i, (off, (station, name, bank, stream, song, song_s)) in enumerate(sorted(selected.items()), 1):
-                data_offset, data_size = stream[6:8]
-                f.seek(off)
-                original = f.read(bank["size"])
-                if len(original) != bank["size"] or original[:4] != b"ADAT":
-                    raise ValueError(f"{name}: index does not match this archive.")
-                if data_offset + data_size != len(original):
-                    raise ValueError(f"{name}: unsupported bank tail.")
-                new, info = build_bank(original, data_offset, args.ffmpeg, song, song_s, args.min_bitrate)
-                if len(new) != len(original):
-                    raise ValueError("Bank size changed.")
-                (stage / f"{off:x}.bank").write_bytes(new)
-                banks_out.append(dict(offset=off, size=len(original), station=station, name=name,
-                                      **({"hash": name.split("#", 1)[1]} if "#" in name else {}),
-                                      song=song.name, **tags[song], original=sha(original), replacement=sha(new), **info))
+        result = stage / "audio.rpf"
+        # the archive copy (minutes) runs while the banks are encoded
+        copier = threading.Thread(target=shutil.copyfile, args=(source, result))
+        copier.start()
+        items = sorted(selected.items())
+        tasks = [(str(source), off, bank["size"], *stream[6:8], name, args.ffmpeg, song, song_s, args.min_bitrate, str(stage))
+                 for off, (station, name, bank, stream, song, song_s) in items]
+        done = {}
+        with concurrent.futures.ProcessPoolExecutor(max_workers=args.jobs) as pool:
+            for i, (off, old_sha, new_sha, info) in enumerate(pool.map(encode_one, tasks), 1):
+                done[off] = (old_sha, new_sha, info)
+                name = selected[off][1]
                 print(f"[{i}/{len(selected)}] {name.split('/')[-1]}: {info['mode']} "
                       f"{info['new_s']}s of {info['slot_s']}s @ {info['bitrate']}k, markers moved {info['markers_moved']}",
                       flush=True)
-        result = stage / "audio.rpf"
-        shutil.copyfile(source, result)
+        for off, (station, name, bank, stream, song, song_s) in items:
+            old_sha, new_sha, info = done[off]
+            banks_out.append(dict(offset=off, size=bank["size"], station=station, name=name,
+                                  **({"hash": name.split("#", 1)[1]} if "#" in name else {}),
+                                  song=song.name, **tags[song], original=old_sha, replacement=new_sha, **info))
+        copier.join()
+        if not result.exists() or result.stat().st_size != source.stat().st_size:
+            raise ValueError("Archive copy failed.")
         with result.open("r+b") as f:
             for row in banks_out:
                 f.seek(row["offset"])
