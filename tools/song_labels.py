@@ -178,6 +178,9 @@ def main():
     ap.add_argument("--out", type=Path, required=True, help="labels JSON for prepare_text.py")
     ap.add_argument("--station-name", action="append", default=[], metavar="OLD=NEW",
                     help="current station display name = new name (repeat)")
+    ap.add_argument("--hidden-track", action="append", default=[], metavar="BANK=ID",
+                    help="track id for a hidden bank whose name cannot be recovered, e.g. core.radiostation.x/#1a2b3c4d=1306"
+                         " (find the id by its original title: the title label is joaat('<id>s'))")
     ap.add_argument("--hidden-name", action="append", default=[], metavar="BANK=NAME",
                     help="name for a hidden bank the tool cannot recover, e.g. core.radiostation.x/#1a2b3c4d=core.radiostation.x/song")
     ap.add_argument("--luau", type=Path, help="write station names that do not fit as a VISE script")
@@ -235,6 +238,9 @@ def main():
     # 2. recover hidden bank names
     renamed = dict(h.split("=", 1) for h in a.hidden_name)
     from_track = {}  # recovered bank name -> track id it was built from
+    for h in a.hidden_track:
+        bank, _, tid = h.partition("=")
+        from_track[bank] = int(tid)
     targets = {int(b["name"].rsplit("#", 1)[1], 16): b["name"] for b in banks if "/#" in b["name"]}
     if targets:
         prefixes = {b["name"].rsplit("/", 1)[0] for b in banks}
@@ -286,7 +292,7 @@ def main():
     labels, owner = {}, {}
     for b in banks:
         st, lf = station_of(b), leaf(b)
-        if lf.startswith("#"):
+        if lf.startswith("#") and b["name"] not in from_track:
             report.append(f"{b['name']}: hidden name not recovered (use --hidden-name) -> original name shows")
             continue
         mid = sorted(near[st])[len(near[st]) // 2] if near[st] else None
